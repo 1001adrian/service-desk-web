@@ -26,7 +26,24 @@ export class ServiceRequest {
   private readonly state: ServiceRequestState;
 
   private constructor(state: ServiceRequestState) {
-    this.state = state;
+    this.state = {
+      ...state,
+      createdAt: new Date(state.createdAt.getTime()),
+      updatedAt: new Date(state.updatedAt.getTime()),
+      resolution: ServiceRequest.copyResolution(state.resolution),
+    };
+  }
+
+  private static copyResolution(
+    resolution: Resolution | null,
+  ): Resolution | null {
+    if (resolution === null) {
+      return null;
+    }
+    return Resolution.from(
+      resolution.noteText(),
+      new Date(resolution.resolvedAtIso()),
+    );
   }
 
   public static open(input: {
@@ -47,14 +64,20 @@ export class ServiceRequest {
   }
 
   public static restore(state: ServiceRequestState): ServiceRequest {
-    if (state.status.isClosed() && state.resolution === null) {
+    if (
+      (state.status.isClosed() || state.status.isResolved()) &&
+      state.resolution === null
+    ) {
       throw new DomainError(
-        "A closed request must have a resolution. The stored data is inconsistent.",
+        `A ${state.status.label().toLowerCase()} request must have a resolution. The stored data is inconsistent.`,
       );
     }
-    if (state.status.isResolved() && state.resolution === null) {
+    if (
+      (state.status.isOpen() || state.status.isInProgress()) &&
+      state.resolution !== null
+    ) {
       throw new DomainError(
-        "A resolved request must have a resolution. The stored data is inconsistent.",
+        `A request that is ${state.status.label().toLowerCase()} must not have a resolution. The stored data is inconsistent.`,
       );
     }
     return new ServiceRequest(state);
